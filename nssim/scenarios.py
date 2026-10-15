@@ -82,6 +82,7 @@ def drive(distance: float = 3.0, fps: float = 50.0, enemies: int = 1) -> RunConf
         initial_aim=targets[0].spec.name,
         turret=TurretConfig(mode="second_order"),
         targets=targets,
+        terrain="field",  # drive them up the ramps behind us, onto the platform
     )
 
 
@@ -273,17 +274,47 @@ def _scaled_tour(scale: float, shift_s: float) -> list[list[float]]:
     return sorted(shifted)
 
 
+# Up and down the field's ramps (16 degrees, 0.22 m) and onto its platform, seen from the floor:
+# climbing while spinning, spinning and stopped up there, stopped and spinning on the slope itself.
+RAMP_SHOOTER = (0.6, -1.0)
+RAMP_START = [-1.7, -0.6]
+RAMP_TOUR = [
+    [0.0, 6.0, 0.0, 0.0], [3.0, 6.0, -0.4, 0.0], [5.0, 6.0, 0.0, -0.8], [7.5, 3.0, 0.0, 0.0],
+    [10.0, -4.0, -0.5, 0.0], [12.0, -4.0, 0.0, 0.0], [15.0, 0.0, 0.0, 0.0], [17.0, 1.5, 0.5, 0.0],
+    [19.0, 1.5, 0.0, 0.8], [21.0, 0.0, 0.0, -0.8], [22.0, 0.0, 0.0, 0.0], [25.0, 6.0, 0.0, 0.0],
+    [29.0, 6.0, 0.0, 0.8], [31.0, 0.0, 0.0, 0.0],
+]
+RAMP_S = 33.0
+# The same kinds of moves on a made-up RMUC-like highland (0.5 m up a 20 degree ramp; Terrain.highland).
+HIGHLAND_SHOOTER = (-1.0, 0.9)
+HIGHLAND_START = [0.9, -3.3]
+HIGHLAND_TOUR = [
+    [0.0, 6.0, 0.0, 0.0], [3.0, 6.0, 0.0, 0.7], [5.8, -4.0, 0.0, 0.0], [9.0, 0.0, 0.0, 0.0],
+    [11.0, 2.0, 0.0, 0.4], [13.0, 2.0, 0.0, -0.9], [14.6, 0.0, 0.0, 0.0], [17.6, 6.0, 0.0, 0.0],
+    [21.6, 6.0, 0.0, -0.8], [23.4, 0.0, 0.0, 0.0],
+]
+HIGHLAND_S = 26.0
+# course: (terrain, shooter, start, segments, duration)
+PFTEST_COURSES = {
+    "tour": ("flat", PFTEST_SHOOTER, TOUR_START, TOUR, TOUR_S),
+    "ramp": ("field", RAMP_SHOOTER, RAMP_START, RAMP_TOUR, RAMP_S),
+    "highland": ("highland", HIGHLAND_SHOOTER, HIGHLAND_START, HIGHLAND_TOUR, HIGHLAND_S),
+}
+
+
 def pftest(robot: str = "infantry", geometry: str = "oval_offset", others: bool = True, follow: str = "truth",
-           fps: float = 1e6 / 6000) -> RunConfig:
-    """The tracker test: `robot` with `geometry` drives TOUR; with `others`, the two other robot
+           fps: float = 1e6 / 6000, course: str = "tour") -> RunConfig:
+    """The tracker test: `robot` with `geometry` drives a course (TOUR on the floor, or up ramps
+    and onto high ground: PFTEST_COURSES); on the floor tour with `others`, the two other robot
     types drive smaller loops beside it (their own default layouts). The turret follows the robot
     under test (follow="truth": what the camera sees doesn't depend on the tracker) or the CV's aim
     (follow="cv")."""
     panel, number, extra = PFTEST_ROBOTS[robot]
     r_high, r_low, dz = PFTEST_GEOMETRIES[geometry]
     spec = TargetSpec(name=robot, panel=panel, number=number, radius_high=r_high + extra, radius_low=r_low + extra, z_offset=dz)
-    targets = [TargetConfig(spec, ProfileMotion(start=TOUR_START, segments=TOUR, duration_s=TOUR_S + 1))]
-    if others:
+    terrain, shooter, start, segments, duration = PFTEST_COURSES[course]
+    targets = [TargetConfig(spec, ProfileMotion(start=list(start), segments=segments, duration_s=duration + 1))]
+    if others and course == "tour":
         spots = [[0.9, -1.4], [1.2, 0.3]]
         for i, other in enumerate(k for k in PFTEST_ROBOTS if k != robot):
             o_panel, o_number, o_extra = PFTEST_ROBOTS[other]
@@ -292,10 +323,11 @@ def pftest(robot: str = "infantry", geometry: str = "oval_offset", others: bool 
             targets.append(TargetConfig(o_spec, ProfileMotion(start=spots[i], segments=_scaled_tour(0.2, 11.0 * (i + 1)),
                                                               duration_s=TOUR_S + 1)))
     cfg = RunConfig(
-        name=f"pftest_{robot}_{geometry}",
-        duration_s=TOUR_S,
+        name=f"pftest_{robot}_{geometry}" + ("" if course == "tour" else f"_{course}"),
+        duration_s=duration,
         fps=fps,
-        shooter_base_xy=list(PFTEST_SHOOTER),
+        shooter_base_xy=list(shooter),
+        terrain=terrain,
         initial_aim=robot,
         turret=TurretConfig(mode="second_order"),
         targets=targets,
@@ -320,7 +352,26 @@ def still(distance: float = 3.5, angle_deg: float = 0.0, robot: str = "infantry"
                      targets=[TargetConfig(spec, motion)])
 
 
+def still_high(high: bool = True, duration_s: float = 8.0, fps: float = 50.0, angle_deg: float = 0.0) -> RunConfig:
+    """An infantry standing still on the made-up highland's top (0.5 m up), plate 0 facing us from
+    2.4 m away (turned angle_deg); with high=False the same robot, distance and facing on the floor
+    (still_low). For what looking up at a plate does to its measurement."""
+    panel, number, extra = PFTEST_ROBOTS["infantry"]
+    r_high, r_low, dz = PFTEST_GEOMETRIES["oval_offset"]
+    spec = TargetSpec(name="infantry", panel=panel, number=number, radius_high=r_high, radius_low=r_low, z_offset=dz)
+    start = [0.9, -0.6]
+    facing_us = math.atan2(HIGHLAND_SHOOTER[1] - start[1], HIGHLAND_SHOOTER[0] - start[0])
+    motion = ProfileMotion(start=start, spin0=facing_us + math.radians(angle_deg), segments=[[0.0, 0.0, 0.0, 0.0]], duration_s=duration_s + 1)
+    return RunConfig(name="still_high" if high else "still_low", duration_s=duration_s, fps=fps,
+                     shooter_base_xy=list(HIGHLAND_SHOOTER), initial_aim="infantry", turret=TurretConfig(mode="hold"),
+                     targets=[TargetConfig(spec, motion)], terrain="highland" if high else "flat")
+
+
 SCENARIOS = {
+    "still_high": still_high,
+    "still_low": lambda: still_high(high=False),
+    "still_high_50": lambda: still_high(angle_deg=50.0),
+    "still_low_50": lambda: still_high(high=False, angle_deg=50.0),
     "static_plate": static_plate,
     "spinning": spinning,
     "strafing": strafing,

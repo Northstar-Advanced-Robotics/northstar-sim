@@ -39,18 +39,21 @@ class TargetSpec:
         return -self.z_offset if t >= self.z_offset_flip_s else self.z_offset
 
 
-def plate_transforms(spec: TargetSpec, center: np.ndarray, spin: float, z_offset: float | None = None) -> list[Transform]:
+def plate_transforms(spec: TargetSpec, center: np.ndarray, spin: float, z_offset: float | None = None,
+                     chassis_tilt: np.ndarray | None = None) -> list[Transform]:
     """World transforms of the four plate frames (origin at the light-bar center). ``z_offset``
-    overrides the spec's (plates 0 and 2 sit that far above the center, 1 and 3 below)."""
+    overrides the spec's (plates 0 and 2 sit that far above the center, 1 and 3 below);
+    ``chassis_tilt`` tilts the whole robot (on a slope: world up onto the ground's normal)."""
     z_offset = spec.z_offset if z_offset is None else z_offset
     tilt = rot_y(-np.radians(spec.tilt_deg))  # rotates the outward normal upward
+    chassis = np.eye(3) if chassis_tilt is None else chassis_tilt
     plates = []
     for i in range(4):
         radius = spec.radius_high if i % 2 == 0 else spec.radius_low
         height = z_offset if i % 2 == 0 else -z_offset
         T = (
             Transform.translation(center)
-            @ Transform.rotation(rot_z(spin + i * np.pi / 2))
+            @ Transform.rotation(chassis @ rot_z(spin + i * np.pi / 2))
             @ Transform.translation([radius, 0.0, height])
             @ Transform.rotation(tilt)
         )
@@ -227,17 +230,28 @@ class TargetState:
     omega: float
     plates: list[Transform]
     z_offset: float = 0.0  # signed: plates 0 and 2 sit this far above the center
+    tilt: np.ndarray = field(default_factory=lambda: np.eye(3))  # chassis tilt (on a slope)
+    ground_z: float = 0.0  # height of the ground under the robot
 
 
 class Target:
-    def __init__(self, spec: TargetSpec, motion: Motion, floor_z: float):
+    """A robot following its motion over the floor, or with ``terrain`` over the field's ramps and
+    high ground: its center then rises with the ground and its chassis tilts with the slope."""
+
+    def __init__(self, spec: TargetSpec, motion: Motion, floor_z: float, terrain=None):
         self.spec = spec
         self.motion = motion
         self.floor_z = floor_z
+        self.terrain = terrain
 
     def state(self, t: float) -> TargetState:
         xy = self.motion.center_xy(t)
-        center = np.array([xy[0], xy[1], self.floor_z + self.spec.center_height])
+        if self.terrain is None:
+            ground_z, tilt = self.floor_z, np.eye(3)
+        else:
+            ground_z, tilt = self.terrain.pose(xy)
+        # the plate-ring center sits center_height up the chassis' own axis
+        center = np.array([xy[0], xy[1], ground_z]) + tilt[:, 2] * self.spec.center_height
         spin = self.motion.spin(t)
         z_offset = self.spec.z_offset_at(t)
         return TargetState(
@@ -245,6 +259,8 @@ class Target:
             velocity=self.motion.velocity_xy(t),
             spin=spin,
             omega=self.motion.omega_at(t),
-            plates=plate_transforms(self.spec, center, spin, z_offset),
+            plates=plate_transforms(self.spec, center, spin, z_offset, tilt),
             z_offset=z_offset,
+            tilt=tilt,
+            ground_z=ground_z,
         )

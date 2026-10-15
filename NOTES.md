@@ -114,6 +114,51 @@ variables read by `src/sim/pf_overrides.hpp`; `nssim/pf_presets.py` collects the
 Tracker test, 12 runs (50 fps, no sensor noise): Northstar-CV as built 595 spikes (aimed plate
 >10 cm off), 5.0 cm aim error; `--preset next5a` 1 spike, 1.1 cm.
 
+## Ramps and high ground
+
+From `nssim pftest --courses ramp,highland`: the robot climbs the field's 16° ramp (0.22 m) or a
+made-up 20° highland (0.5 m) while spinning, spins up there, parks on the slope and spins on it,
+seen from the floor. `nssim/sim/terrain.py` gives the robots the ground's height and tilt.
+
+- **The tracker held the center's height nearly fixed** (stiff noise, and the lock damps it once
+  settled), so a climbing robot's plates came in 0.2–0.5 m above where it predicted them. With the
+  position outlier floor every particle then scored the same, the filter lost the horizontal
+  position too and drifted off (`next5a` on the highland: 24 m mean error). It now carries the
+  ground's gradient under the robot (`PF_SLOPE_*`): the plate ring tilts with it, the center climbs by
+  slope·velocity, and the slope's noise is per meter driven, calm particles' a tenth of it (on level
+  ground it stays at 0). The outlier floor applies to horizontal position and height separately
+  (`PF_POSITION_OUTLIER_SPLIT`).
+- **The slope along the line of sight can't be told from the center's height** with one plate in
+  view (the facing plate rises either way); it's found once the robot turns or drives.
+- **Fixed-tilt PnP assumes level plates.** On the ramp the plates facing us are rolled by the slope
+  and their solved yaw came out ~90° off, range 7–9 cm off. Solving them also tilted with the
+  tracker's slope helps only where that slope is right; what fixed it is checking the fit: a level
+  plate's RMS reprojection error is ~0.2 px, a tilted one's 2–10 px, and 1 px separates them (99% of
+  bad fits, 7% of good ones). Above it the plate is solved with full PnP and its yaw isn't used
+  (`PNP_TILT_RESIDUAL_PX`). On level ground that also catches fixed-tilt's rare wild solutions
+  (facing plates' range sd 17 → 3 cm).
+- **A remembered center height is wrong once the robot changes level** (it labeled every first
+  plate "high"): `PF_CENTER_Z_GATE` ignores it beyond 6 cm.
+- **Plates seen from below read short.** Turned 46° and seen from 4° below, a plate's range is 5 cm
+  short (from 9° above: 0.3 cm); on the highland's slope (plates 35° back) 4 cm with the true slope.
+  It's in the detected bar ends, not the solve; basing the end correction on distance instead of
+  the bar's length didn't change it. Calibrate the bar-end correction with the camera both above and
+  below the plates.
+
+| aimed-plate error, cm (spikes) | ramp | highland |
+|---|---|---|
+| infantry (oval, 3 cm offset), `next5a` | 52 (16) | 2383 (3) |
+| infantry (oval, 3 cm offset), `next6` | 1.7 (1) | 4.6 (15) |
+| hero (oval, 3 cm offset), `next6` | 1.6 (0) | 6.4 (22) |
+
+(`next5a`'s spike counts are low because its error stays above 10 cm rather than spiking; with hero
+and sentry in other layouts it was 90–3170 cm.)
+
+On level ground `next6` costs a little: the floor tour (6 runs) 1.20 cm aim and 1.33 cm center
+against `next5a`'s 1.06 and 1.13, with no more spikes and the same recall; a still robot's turret
+spread is unchanged in replays. Not covered yet: dropping off a ledge (a step the slope can't explain;
+`PF_CENTER_Z_MANEUVER_VARIANCE` is there for it, off), our own robot on a slope, and real footage.
+
 ## Appearance calibration (`nssim/sim/scene.py`, `nssim/camera/optics.py`)
 
 The sim has no real footage to match yet, so these are set from physics and from what

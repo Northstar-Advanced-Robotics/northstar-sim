@@ -91,3 +91,21 @@ PRESETS["next5"] = {
 # "next5" with tracking-assisted detection: a plate the number classifier rejected is taken where
 # the tracker expects one of the tracked robot's plates (Detector::assistDetections).
 PRESETS["next5a"] = {**PRESETS["next5"], "DETECT_ASSIST": "1"}
+# "next5a" for robots on ramps and high ground: the tracker carries the slope of the ground under
+# the robot (its plates tilt with it, and driving moves its center up or down; calm particles keep it
+# nearly fixed, so on level ground it stays at 0), a height mismatch no longer wipes out the
+# horizontal position, and a remembered center height is ignored once the robot has changed level.
+# The tracked robot's plates are also solved tilted with the tracker's slope where that fits better
+# than level, and a plate that fits neither (reprojection error over 1 px) is solved with full PnP,
+# its yaw unused.
+PRESETS["next6"] = {
+    **PRESETS["next5a"],
+    "PF_SLOPE_PROCESS_VARIANCE": "0.1",
+    "PF_SLOPE_TIME_VARIANCE": "0.001",
+    "PF_SLOPE_PRIOR_VARIANCE": "0.001",
+    "PF_SLOPE_CALM_FRACTION": "0.1",
+    "PF_POSITION_OUTLIER_SPLIT": "1",
+    "PF_CENTER_Z_GATE": "0.06",
+    "PNP_TRACKED_SLOPE": "1",
+    "PNP_TILT_RESIDUAL_PX": "1.0",
+}

@@ -121,10 +121,13 @@ def frame_errors(frame: dict, det: dict | None, track: dict | None) -> dict:
 
         square = np.asarray(max(target["plates"], key=squareness)["center_base"])
         aim_plate_m = float(np.min(np.linalg.norm(predicted - square, axis=1))) if len(predicted) else math.nan
+        aim_plate_dz_m = (float((predicted - square)[np.argmin(np.linalg.norm(predicted - square, axis=1)), 2])
+                          if len(predicted) else math.nan)
         out["filter"] = {
             "target": target["name"],
             "center_xy_m": float(np.linalg.norm(center[:2] - true_center[:2])),
             "center_z_m": float(center[2] - true_center[2]),
+            "aim_plate_dz_m": aim_plate_dz_m,  # that plate's height error
             "velocity_mps": float(np.linalg.norm(np.asarray(state["center_velocity"]) - np.asarray(target["velocity"]))),
             "radius_high_m": float(state["radius_0"] - true_radius_high),
             "radius_low_m": float(state["radius_1"] - true_radius_low),

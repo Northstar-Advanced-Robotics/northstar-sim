@@ -63,6 +63,10 @@ def series(run: Path) -> dict[str, np.ndarray]:
             "tracking": float(on_target),
             "center_m": f["center_xy_m"] if on_target else nan,
             "aim_m": f["aim_plate_m"] if on_target else nan,
+            "aim_dz_m": f.get("aim_plate_dz_m", nan) if on_target else nan,
+            "center_z_m": f["center_z_m"] if on_target else nan,
+            "ground_z": target.get("ground_z", nan),
+            "tilt_deg": float(np.degrees(np.arccos(min(1.0, target["up"][2])))) if "up" in target else 0.0,
             "radius_high": f["radius_high"] if on_target else nan,
             "radius_low": f["radius_low"] if on_target else nan,
             "true_radius_high": f["true_radius_high"] if f else nan,
@@ -107,6 +111,8 @@ def summarize(run: Path) -> dict:
         "aim_cm": _mean(s["aim_m"]) * 100,
         "aim_p95_cm": _p95(s["aim_m"]) * 100,
         "center_cm": _mean(s["center_m"]) * 100,
+        "center_z_cm": _mean(np.abs(s["center_z_m"])) * 100,
+        "aim_z_cm": _mean(np.abs(s["aim_dz_m"])) * 100,
         "radius_err_cm": _mean(r_err[settled]) * 100,
         "dz_err_mm": _mean(np.abs(s["z_offset"] - s["true_z_offset"])[settled]) * 1000,
         "spin_err": _mean(np.abs(s["omega"] - s["true_omega"])[s["tracking"] > 0]),
@@ -139,9 +145,14 @@ def plot_run(run: Path, out: Path) -> None:
 
     s = series(run)
     t = s["t"]
-    fig, ax = plt.subplots(7, 1, figsize=(12, 17), sharex=True)
+    fig, ax = plt.subplots(8, 1, figsize=(12, 19), sharex=True)
     ax[0].plot(t, s["distance"], "k")
     ax[0].set_ylabel("distance (m)")
+    if np.nanmax(np.abs(s["ground_z"] - s["ground_z"][0])) > 0.01 or np.nanmax(s["tilt_deg"]) > 0.5:
+        g = ax[0].twinx()
+        g.plot(t, s["ground_z"] * 100, "C5", lw=1)
+        g.plot(t, s["tilt_deg"], "C5:", lw=1)
+        g.set_ylabel("ground (cm), tilt (deg; dotted)", color="C5")
     ax[1].plot(t, s["true_omega"], "k--", lw=1, label="true")
     ax[1].plot(t, s["omega"], "C0", lw=0.8, label="tracker")
     ax[1].set_ylabel("spin (rad/s)")
@@ -150,6 +161,10 @@ def plot_run(run: Path, out: Path) -> None:
     ax[2].set_ylabel("center error (cm)")
     ax[3].plot(t, s["aim_m"] * 100, "C3", lw=0.8)
     ax[3].set_ylabel("aimed-plate error (cm)")
+    ax[7].plot(t, s["center_z_m"] * 100, "C1", lw=0.8, label="center")
+    ax[7].plot(t, s["aim_dz_m"] * 100, "C3", lw=0.8, label="aimed plate")
+    ax[7].set_ylabel("height error (cm)")
+    ax[7].legend(loc="upper right", fontsize=8)
     ax[4].plot(t, s["true_radius_high"] * 100, "k--", lw=1)
     ax[4].plot(t, s["true_radius_low"] * 100, "k:", lw=1)
     ax[4].plot(t, s["radius_high"] * 100, "C0", lw=0.8, label="high pair")
@@ -166,7 +181,7 @@ def plot_run(run: Path, out: Path) -> None:
     ax[6].plot(t, smooth(s["tracking"]), "C3", lw=1, label="tracker on this robot")
     ax[6].set_ylabel("plates / tracking")
     ax[6].legend(loc="upper right", fontsize=8)
-    ax[6].set_xlabel("time (s); dashed black = truth")
+    ax[7].set_xlabel("time (s); dashed black = truth")
     for a in ax:
         a.grid(alpha=0.3)
     fig.suptitle(run.name)
@@ -217,7 +232,8 @@ def report(roots: list[Path], out_dir: Path | None = None) -> Path:
     lines.append("")
 
     cols = [("tracking", "on robot", "{:.0%}"), ("recall", "recall", "{:.0%}"), ("aim_cm", "aim err cm", "{:.1f}"),
-            ("aim_p95_cm", "aim p95 cm", "{:.1f}"), ("center_cm", "center err cm", "{:.1f}"),
+            ("aim_p95_cm", "aim p95 cm", "{:.1f}"), ("center_cm", "center err cm", "{:.1f}"), ("center_z_cm", "center z err cm", "{:.1f}"),
+            ("aim_z_cm", "aim z err cm", "{:.1f}"),
             ("radius_err_cm", "radius err cm", "{:.1f}"), ("dz_err_mm", "dz err mm", "{:.1f}"),
             ("spin_err", "spin err rad/s", "{:.2f}"), ("spikes", "spikes (aim >10 cm)", "{:.0f}"),
             ("spike_frames", "spike frames", "{:.1%}")]

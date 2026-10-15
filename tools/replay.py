@@ -75,7 +75,7 @@ def write_inputs(rec: Path) -> None:
                 pos = np.asarray(plate["position"], float)
                 if kind == "truth" and true_plates:
                     pos = min(true_plates, key=lambda tp: np.linalg.norm(tp[1] - pos))[1]
-                q = plate["orientation_xyzw"]
+                q = plate["orientation_xyzw"] if plate.get("yaw_reliable", True) else [0.0, 0.0, 0.0, 0.0]
                 parts.append(f"{plate['number']} {plate['type']} {pos[0]:.6f} {pos[1]:.6f} {pos[2]:.6f} "
                              f"{q[0]:.6f} {q[1]:.6f} {q[2]:.6f} {q[3]:.6f}")
             lines[kind].append(" ".join(parts))

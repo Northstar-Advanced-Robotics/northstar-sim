@@ -39,6 +39,8 @@ def _apply_common(cfg, args):
     """run / drive options that change the scenario itself."""
     if getattr(args, "no_compress", False):
         cfg.compress_frames = False
+    if getattr(args, "terrain", None):
+        cfg.terrain = args.terrain
     if getattr(args, "sensor_noise", None):
         read, _, shot = args.sensor_noise.partition(",")
         cfg.optics.read_noise_dn = float(read)
@@ -226,7 +228,7 @@ def _cv_env(args) -> dict[str, str]:
 def cmd_pftest(args) -> None:
     """Every robot type with every plate layout drives the tour; then graphs and a report."""
     from nssim.pftest import report
-    from nssim.scenarios import PFTEST_GEOMETRIES, PFTEST_ROBOTS, pftest
+    from nssim.scenarios import PFTEST_COURSES, PFTEST_GEOMETRIES, PFTEST_ROBOTS, pftest
 
     robots = args.robots.split(",") if args.robots else list(PFTEST_ROBOTS)
     layouts = args.layouts.split(",") if args.layouts else list(PFTEST_GEOMETRIES)
@@ -236,22 +238,28 @@ def cmd_pftest(args) -> None:
     for name in layouts:
         if name not in PFTEST_GEOMETRIES:
             sys.exit(f"unknown layout {name!r}; choose from {', '.join(PFTEST_GEOMETRIES)}")
+    courses = args.courses.split(",")
+    for name in courses:
+        if name not in PFTEST_COURSES:
+            sys.exit(f"unknown course {name!r}; choose from {', '.join(PFTEST_COURSES)}")
     label = args.label or args.preset or "current"
     root = Path(args.out) if args.out else REPO_ROOT / "runs" / "pftest" / f"{dt.datetime.now():%Y%m%d_%H%M%S}_{label}"
     root.mkdir(parents=True, exist_ok=True)
     (root / "pftest.json").write_text(json.dumps({"label": label, "preset": args.preset, "cv_env": _cv_env(args),
-                                                  "robots": robots, "layouts": layouts, "fps": args.fps,
+                                                  "robots": robots, "layouts": layouts, "courses": courses, "fps": args.fps,
                                                   "others": not args.alone, "follow": args.follow}, indent=2))
-    for robot in robots:
-        for layout in layouts:
-            run_dir = root / f"pftest_{robot}_{layout}"
-            if (run_dir / "summary.json").is_file():
-                print(f"[nssim] have {run_dir.name}", flush=True)
-                continue
-            cfg = _apply_common(pftest(robot, layout, others=not args.alone, follow=args.follow, fps=args.fps), args)
-            print(f"[nssim] pftest {robot} / {layout}", flush=True)
-            args.out = str(run_dir)
-            _execute(cfg, args, live="view" if args.view else None)
+    for course in courses:
+        for robot in robots:
+            for layout in layouts:
+                cfg = _apply_common(pftest(robot, layout, others=not args.alone, follow=args.follow, fps=args.fps,
+                                           course=course), args)
+                run_dir = root / cfg.name
+                if (run_dir / "summary.json").is_file():
+                    print(f"[nssim] have {run_dir.name}", flush=True)
+                    continue
+                print(f"[nssim] pftest {robot} / {layout} / {course}", flush=True)
+                args.out = str(run_dir)
+                _execute(cfg, args, live="view" if args.view else None)
     path = report([root])
     print(f"[nssim] report: {path}")
 
@@ -351,6 +359,9 @@ def main(argv=None) -> None:
     loop.add_argument("--sensor-noise", metavar="READ[,SHOT]",
                       help="camera noise in 8-bit levels: read noise sd, and shot noise variance per level "
                       "(default 0.1), e.g. 2 or 2,0.15; off by default")
+    loop.add_argument("--terrain", choices=["flat", "field", "highland"],
+                      help="ground the enemies drive on: flat floor, the field's ramps and platform, or a made-up "
+                      "0.5 m highland (default: the scenario's; nssim drive uses field)")
     loop.add_argument("--preset", choices=sorted(__import__("nssim.pf_presets", fromlist=["PRESETS"]).PRESETS),
                       help="a named set of tracker switches for Northstar-CV in Docker here (see nssim/pf_presets.py); "
                       "--cv-env adds to it")
@@ -387,6 +398,9 @@ def main(argv=None) -> None:
                         "while changing its spin; writes graphs and a report")
     pt.add_argument("--robots", help="comma-separated: infantry,hero,sentry (default all)")
     pt.add_argument("--layouts", help="comma-separated: oval_offset,round_offset,oval_flat,round_flat (default all)")
+    pt.add_argument("--courses", default="tour",
+                    help="comma-separated: tour (on the floor), ramp (the field's ramps and platform), "
+                         "highland (a made-up 0.5 m highland) (default tour)")
     pt.add_argument("--fps", type=float, default=1e6 / 6000, help="camera frame rate (default 166; 50 is ~3x faster)")
     pt.add_argument("--alone", action="store_true", help="only the robot under test (default: the other two drive beside it)")
     pt.add_argument("--follow", choices=["truth", "cv"], default="truth",

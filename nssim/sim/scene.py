@@ -16,7 +16,7 @@ import sapien
 from nssim.camera import CameraModel
 
 from .assets import FIELD_ELEMENTS, FIELD_FLOOR, PANEL_MODELS, TrAssets
-from .geometry import Transform
+from .geometry import Transform, rot_z
 from .targets import R_PLATE_FROM_MESH, TargetSpec, TargetState
 
 
@@ -144,7 +144,7 @@ class _TargetVisual:
     def update(self, state: TargetState) -> None:
         for entity, plate in zip(self.panels, state.plates):
             entity.set_pose((plate @ self._plate_from_mesh).to_sapien())
-        self.chassis.set_pose(sapien.Pose(state.center.tolist(), _yaw_quat(state.spin)))
+        self.chassis.set_pose(Transform(state.tilt @ rot_z(state.spin), state.center).to_sapien())
 
 
 def _scaled_symbol(assets: TrAssets, kind: str, panel_scale, glyph_scale: float = 1.0):
@@ -216,7 +216,7 @@ class ArenaScene:
         self.scene.add_directional_light(list(self.appearance.sun_direction), [s, s, s], shadow=False)
 
     def _load_field(self) -> None:
-        self.obstacles: list[tuple[np.ndarray, np.ndarray]] = []  # field elements' boxes (min, max), for occlusion
+        self.obstacles: dict[str, tuple[np.ndarray, np.ndarray]] = {}  # field elements' boxes (min, max), for occlusion
         for name in [FIELD_FLOOR, *FIELD_ELEMENTS]:
             builder = self.scene.create_actor_builder()
             builder.add_visual_from_file(str(self.assets.field_file(name)))
@@ -226,7 +226,7 @@ class ArenaScene:
             if name == FIELD_FLOOR:
                 self.floor_bounds = (aabb[0, :2].astype(float), aabb[1, :2].astype(float))  # xy min, max
             else:
-                self.obstacles.append((aabb[0].astype(float), aabb[1].astype(float)))
+                self.obstacles[name] = (aabb[0].astype(float), aabb[1].astype(float))
 
     def add_target(self, spec: TargetSpec) -> None:
         self.targets[spec.name] = _TargetVisual(self.scene, self.assets, spec, self.appearance)

@@ -91,6 +91,11 @@ the evaluation. Options: `--duration`, `--fps`, `--turret hold|ideal|second_orde
 .venv\Scripts\nssim run spinning --view      # watch any scenario live
 ```
 
+In `nssim drive` the enemies drive on the field's ground (`--terrain field`): up the ramps behind us
+and onto the 0.22 m platform, their chassis tilting with the slope. `--terrain highland` adds a
+made-up 0.5 m highland with a 20 degree ramp (not drawn: robots on it float over the floor), and
+`--terrain flat` keeps them on the floor.
+
 Both open SAPIEN's 3D viewer on the arena and a second window with the frame Northstar-CV
 received (green: true light bars, cyan: its detections, magenta: candidates its classifier
 rejected). Wireframes in the viewer show our robot (white), where the turret points (red), the aim
@@ -137,14 +142,22 @@ radii and height offset against truth, detections), and the test gets `report.md
 .venv\Scripts\nssim pftest --preset next5a --fps 50 # the tracker switches from the sim tests, ~3x faster
 .venv\Scripts\nssim pftest --robots hero --layouts round_flat --view   # one run, in the 3D viewer
 .venv\Scripts\nssim pftest-report runs\pftest\A runs\pftest\B           # compare two tests
+.venv\Scripts\nssim pftest --courses ramp,highland --preset next6 --fps 50  # up ramps, onto high ground
 ```
+
+`--courses` picks where the robot drives: `tour` (the floor, the default), `ramp` (up the field's
+16 degree ramp while spinning, onto the platform, parked and then spinning on the slope, back down)
+and `highland` (the same on a made-up 0.5 m, 20 degree highland). Their graphs add the ground's
+height and tilt, and the height errors of the center and of the aimed plate.
 
 By default the turret follows the robot under test, so what the camera sees doesn't depend on the
 tracker (`--follow cv` follows the CV's aim instead). `--preset` (also on `run` and `drive`)
-applies a named set of tracker switches from `nssim/pf_presets.py` (`next5a` is the latest);
-`--cv-env` adds to it. `--sensor-noise 2,0.15` adds camera read and shot noise (about 4x slower:
-noisy frames compress poorly). For tuning without rendering, `tools/bench.py` replays recorded
-detections through tracker variants and scores them.
+applies a named set of tracker switches from `nssim/pf_presets.py` (`next5a` is the latest for
+level ground; `next6` adds what ramps and high ground need); `--cv-env` adds to it.
+`--sensor-noise 2,0.15` adds camera read and shot noise (about 4x slower: noisy frames compress
+poorly). For tuning without rendering, `tools/bench.py` replays recorded detections through tracker
+variants and scores them (`--set terrain` for the ramp and highland recordings), and
+`tools/pnp_lab.py` re-solves logged plate detections every which way against the truth.
 
 ## Live dashboard
 

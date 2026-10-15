@@ -37,11 +37,17 @@ BATCH = "bench"
 OUT = REPO / "runs" / "replay" / BATCH
 
 
-SET = "clean"  # or "noise": the same kinds of recordings, made with --sensor-noise 2,0.15
+SET = "clean"  # or "noise": the same kinds of recordings, made with --sensor-noise 2,0.15; or
+# "terrain": tracker-test robots driving up the field's ramps and a made-up highland (pftest --courses)
+
+
+ONLY = ""  # --only: just the recordings whose names contain this
 
 
 def sets() -> dict[str, list[str]]:
-    names = sorted(p.name for p in RECS.iterdir() if (p / "replay_recorded.txt").is_file())
+    names = sorted(p.name for p in RECS.iterdir() if (p / "replay_recorded.txt").is_file() and ONLY in p.name)
+    if SET == "terrain":
+        return {"terrain": [n for n in names if n.startswith("pftest_") and ("_ramp__" in n or "_highland__" in n)]}
     if SET == "noise":
         return {
             "drive": [n for n in names if n.startswith("pftest_") and n.endswith("__noise")],
@@ -172,7 +178,26 @@ def stuck_metrics(rec: str, track: Path) -> dict:
     return {"stuck_dz_err": float(np.mean(np.abs(r[w, 1] - 0.03)))}
 
 
-METRICS = {"drive": drive_metrics, "still": still_metrics, "switch": switch_metrics, "stuck": stuck_metrics}
+def terrain_metrics(rec: str, track: Path) -> dict:
+    """drive_metrics, and the height of the center and of the aimed plate (what a ramp gets wrong)."""
+    out = drive_metrics(rec, track)
+    frames = _frames(rec)
+    name = json.loads((RECS / rec / "config.json").read_text())["targets"][0]["spec"]["name"]
+    tracks = _tracks(track)
+    cz, az = [], []
+    for seq in sorted(frames):
+        f = frames[seq]
+        target = next(x for x in f["gt"]["targets"] if x["name"] == name)
+        err = frame_errors({**f, "gt": {**f["gt"], "targets": [target]}}, None, tracks.get(seq))["filter"]
+        if err is not None:
+            cz.append(abs(err["center_z_m"]))
+            az.append(abs(err["aim_plate_dz_m"]))
+    out["center_z"] = float(np.mean(cz)) if cz else math.nan
+    out["aim_z"] = float(np.mean(az)) if az else math.nan
+    return out
+
+
+METRICS = {"terrain": terrain_metrics, "drive": drive_metrics, "still": still_metrics, "switch": switch_metrics, "stuck": stuck_metrics}
 
 
 def metrics(variant: str, seeds: list[str]) -> dict:
@@ -193,12 +218,14 @@ def metrics(variant: str, seeds: list[str]) -> dict:
 
 
 # Lower is better for all; the score is the mean of each one's ratio to the reference.
-SCORED = ["aim", "aim_p99", "center", "spike_frames", "spin_lag", "still_step", "still_sd", "reacquire", "stuck_dz_err"]
+SCORED = ["aim", "aim_p99", "center", "spike_frames", "spin_lag", "still_step", "still_sd", "reacquire", "stuck_dz_err",
+          "center_z", "aim_z"]
 COLUMNS = [("aim", "aim cm", 100, "{:.2f}"), ("aim_p99", "aim p99 cm", 100, "{:.1f}"), ("center", "center cm", 100, "{:.2f}"),
            ("spike_frames", "spike %", 100, "{:.2f}"), ("spikes", "spikes", 1, "{:.0f}"), ("spin_lag", "spin lag s", 1, "{:.2f}"),
            ("spin_err", "spin err", 1, "{:.3f}"), ("still_step", "still step mrad", 1, "{:.3f}"),
            ("still_sd", "still sd mrad", 1, "{:.3f}"), ("reacquire", "reacquire s", 1, "{:.2f}"),
-           ("revisit_r_err", "revisit r err cm", 100, "{:.1f}"), ("stuck_dz_err", "stuck dz err mm", 1000, "{:.1f}")]
+           ("revisit_r_err", "revisit r err cm", 100, "{:.1f}"), ("stuck_dz_err", "stuck dz err mm", 1000, "{:.1f}"),
+           ("center_z", "center z cm", 100, "{:.1f}"), ("aim_z", "aim z cm", 100, "{:.1f}")]
 
 
 def table(variants: list[str], seeds: list[str], ref: str) -> str:
@@ -217,10 +244,11 @@ def main() -> None:
     parser.add_argument("--seeds", default="0")
     parser.add_argument("--ref", default="next3")
     parser.add_argument("--parallel", type=int, default=6)
-    parser.add_argument("--set", choices=["clean", "noise"], default="clean", help="which recordings")
+    parser.add_argument("--set", choices=["clean", "noise", "terrain"], default="clean", help="which recordings")
+    parser.add_argument("--only", default="", help="just the recordings whose names contain this (e.g. __n6c)")
     args = parser.parse_args()
-    global SET
-    SET = args.set
+    global SET, ONLY
+    SET, ONLY = args.set, args.only
     seeds = args.seeds.split(",")
     variants = list(dict.fromkeys([args.ref, *args.variants]))
     run(variants, seeds, args.parallel)

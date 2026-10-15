@@ -38,6 +38,7 @@ from nssim.sim.robot_constants import RobotConstants
 from nssim.sim.scene import Appearance, ArenaScene
 from nssim.sim.shooter import Shooter
 from nssim.sim.targets import Motion, Target, TargetSpec, light_bar_corners
+from nssim.sim.terrain import DRIVABLE, Terrain
 from nssim.telemetry import TelemetryReceiver
 
 
@@ -76,6 +77,9 @@ class RunConfig:
     # CV's aim, so what the camera sees doesn't depend on the tracker (for recordings to replay).
     aim_script: list[tuple[float, str]] = field(default_factory=list)
     turret: TurretConfig = field(default_factory=TurretConfig)
+    # Ground the robots drive on: "flat" (the floor), "field" (TR's field with its platform and ramps)
+    # or "highland" (a made-up 0.5 m highland with a 20 degree ramp, not rendered; Terrain.highland).
+    terrain: str = "flat"
     mcb: McbConfig = field(default_factory=McbConfig)
     targets: list[TargetConfig] = field(default_factory=lambda: [TargetConfig()])
     frame_port: int = 5600
@@ -87,6 +91,16 @@ class RunConfig:
     connect_timeout_s: float = 300.0
     ack_timeout_s: float = 30.0
 
+
+
+def make_terrain(kind: str, assets: TrAssets) -> Terrain | None:
+    if kind == "flat":
+        return None
+    if kind == "field":
+        return Terrain.field(assets, FLOOR_TOP_Z)
+    if kind == "highland":
+        return Terrain.highland(FLOOR_TOP_Z)
+    raise ValueError(f"unknown terrain {kind!r} (flat, field, highland)")
 
 
 def _segment_hits_box(a: np.ndarray, b: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> bool:
@@ -168,7 +182,8 @@ class Runner:
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.assets = assets or TrAssets()
         self.shooter = Shooter(constants, [*config.shooter_base_xy, FLOOR_TOP_Z])
-        self.targets = {tc.spec.name: Target(tc.spec, tc.motion, FLOOR_TOP_Z) for tc in config.targets}
+        self.terrain = make_terrain(config.terrain, self.assets)
+        self.targets = {tc.spec.name: Target(tc.spec, tc.motion, FLOOR_TOP_Z, self.terrain) for tc in config.targets}
         self.scene = ArenaScene(self.assets, config.camera, config.appearance)
         for tc in config.targets:
             self.scene.add_target(tc.spec)
@@ -342,6 +357,8 @@ class Runner:
                     "radius_high": spec.radius_high,
                     "radius_low": spec.radius_low,
                     "z_offset": state.z_offset,  # signed: plates 0 and 2 sit this far above the center
+                    "ground_z": state.ground_z - base[2],
+                    "up": state.tilt[:, 2],  # the chassis' up axis (tilted on a slope)
                     "plates": plates,
                 }
             )
@@ -358,9 +375,16 @@ class Runner:
         """Does another robot, or a field element, stand in the line of sight to a plate? (Robots as
         vertical cylinders the size of their plate ring; field elements as their bounding boxes, which
         is exact for the boxes, barriers and walls and generous for the ramps.)"""
-        for lo, hi in getattr(self.scene, "obstacles", []):
+        for name, (lo, hi) in getattr(self.scene, "obstacles", {}).items():
+            if self.terrain is not None and name in DRIVABLE:
+                continue  # the ramps' surface, below
             if _segment_hits_box(eye, point, lo, hi):
                 return True
+        if self.terrain is not None and self.terrain.name == "field":
+            for f in np.linspace(0.05, 0.95, 40)[:-1]:
+                q = eye + f * (point - eye)
+                if q[2] < self.terrain.raw_height(q[:2]):
+                    return True
         sight = point[:2] - eye[:2]
         length = float(np.linalg.norm(sight))
         if length < 1e-6:
