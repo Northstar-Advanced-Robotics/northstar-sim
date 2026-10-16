@@ -23,7 +23,7 @@ from typing import Protocol
 
 import numpy as np
 
-from nssim.camera import CameraModel, FrameHeader, FrameServer, LinkModel, Optics, apply_optics, mosaic_rggb
+from nssim.camera import CameraModel, FrameHeader, FrameServer, LinkModel, Optics, apply_optics, default_camera, mosaic_rggb
 from nssim.camera.optics import add_sensor_noise
 from nssim.camera.stream import pack_frame
 from nssim.mcb import McbConfig, TurretState, VirtualMcb
@@ -67,12 +67,13 @@ class RunConfig:
     fps: float = 1e6 / 6000  # camera frame rate in sim time
     exposure_us: int = 2000
     link: LinkModel = field(default_factory=LinkModel)
-    camera: CameraModel = field(default_factory=CameraModel)
+    camera: CameraModel = field(default_factory=default_camera)
     optics: Optics = field(default_factory=Optics)
     appearance: Appearance = field(default_factory=Appearance)
     tick_us: int = 1000
     shooter_base_xy: list[float] = field(default_factory=lambda: [-1.5, 0.0])
     initial_aim: str | list[float] | None = None  # target name to face at t=0, or [yaw, pitch]
+    initial_aim_offset_deg: list[float] = field(default_factory=lambda: [0.0, 0.0])  # turned this much more (yaw, pitch)
     # [(from time s, target name), ...]: the turret points at these targets in turn and ignores the
     # CV's aim, so what the camera sees doesn't depend on the tracker (for recordings to replay).
     aim_script: list[tuple[float, str]] = field(default_factory=list)
@@ -212,10 +213,13 @@ class Runner:
     def _initial_aim(self) -> tuple[float, float]:
         aim = self.config.initial_aim
         if isinstance(aim, str):
-            return self.shooter.aim_at(self.targets[aim].state(0.0).center)
-        if aim is not None:
-            return float(aim[0]), float(aim[1])
-        return 0.0, 0.0
+            yaw, pitch = self.shooter.aim_at(self.targets[aim].state(0.0).center)
+        elif aim is not None:
+            yaw, pitch = float(aim[0]), float(aim[1])
+        else:
+            yaw, pitch = 0.0, 0.0
+        dyaw, dpitch = self.config.initial_aim_offset_deg
+        return yaw + math.radians(dyaw), pitch + math.radians(dpitch)
 
     def _hello(self) -> dict:
         cam = self.config.camera

@@ -41,6 +41,16 @@ def _apply_common(cfg, args):
         cfg.compress_frames = False
     if getattr(args, "terrain", None):
         cfg.terrain = args.terrain
+    if getattr(args, "camera", None):
+        from nssim.camera import CameraModel
+
+        offset = cfg.initial_aim_offset_deg
+        scale = None
+        if offset != [0.0, 0.0]:  # offsets made as fractions of the default camera's field of view
+            scale = (offset[0] / cfg.camera.hfov_deg, offset[1] / cfg.camera.vfov_deg)
+        cfg.camera = CameraModel() if args.camera == "ideal" else CameraModel.from_cameramodel(args.camera)
+        if scale is not None:
+            cfg.initial_aim_offset_deg = [scale[0] * cfg.camera.hfov_deg, scale[1] * cfg.camera.vfov_deg]
     if getattr(args, "sensor_noise", None):
         read, _, shot = args.sensor_noise.partition(",")
         cfg.optics.read_noise_dn = float(read)
@@ -359,6 +369,9 @@ def main(argv=None) -> None:
     loop.add_argument("--sensor-noise", metavar="READ[,SHOT]",
                       help="camera noise in 8-bit levels: read noise sd, and shot noise variance per level "
                       "(default 0.1), e.g. 2 or 2,0.15; off by default")
+    loop.add_argument("--camera", metavar="FILE|ideal",
+                      help="camera model: an mrcal .cameramodel file (OpenCV lens models), or ideal for the "
+                      "uncalibrated pinhole camera (default: nssim/camera/calibration/camera-0.cameramodel)")
     loop.add_argument("--terrain", choices=["flat", "field", "highland"],
                       help="ground the enemies drive on: flat floor, the field's ramps and platform, or a made-up "
                       "0.5 m highland (default: the scenario's; nssim drive uses field)")

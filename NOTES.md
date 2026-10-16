@@ -173,6 +173,15 @@ Northstar-CV itself was tuned on:
 - **Lens**: Gaussian PSF σ = 0.7 px and a glare halo (σ = 2 px, 35% of saturated light, added in
   linear light) before the Bayer mosaic. Without them a 5 mm pure-blue bar could put all of its
   blue in one column of Bayer blue sites and vanish after debayering (the thin-bar drop above).
+- **Camera model**: the mrcal calibration (`nssim/camera/calibration/camera-0.cameramodel`,
+  OPENCV8, 0.2 px RMS), rendered 2x finer and averaged per pixel. How the image is sampled moves
+  far plates' range: their light bars are ~2 px wide, and a smoother image (resampled through the
+  lens, or averaged per pixel) lets their dim ends fall under the threshold sooner. With the bar-end
+  correction fitted to the old one-sample-per-pixel renders, range read 1.5–3 cm long beyond 4 m and
+  the tracker test's aim error rose 1.1 → 1.6 cm. Refitted from detected against true bar ends
+  (`0.68 − 22.4 / length`, presets next3 on): range within ±0.7 cm, aim 0.89 cm for the infantry
+  (hero 1.07, sentry 0.90). The real camera will need the same fit against tape-measured plates. A
+  plate near the image's corner (~40 px of distortion) is measured as well as one in the middle.
 - **Sticker size**: from DJI's reference stickers (RoboMaster 2026 rules, Appendix II). Measured
   on the drawings, each glyph's bounding box is this fraction of the sticker's height (and width):
   the 3 0.841 (0.480), the hero's 1 0.815 (0.193), the sentry icon 0.700 (0.715), the 2 0.833

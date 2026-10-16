@@ -367,7 +367,18 @@ def still_high(high: bool = True, duration_s: float = 8.0, fps: float = 50.0, an
                      targets=[TargetConfig(spec, motion)], terrain="highland" if high else "flat")
 
 
+def still_corner(duration_s: float = 10.0) -> RunConfig:
+    """still(3 m), but the turret turned so the robot sits near the image's bottom-right corner,
+    where the lens distorts most (~40 px)."""
+    cfg = still(distance=3.0, duration_s=duration_s)
+    cfg.name = "still_corner"
+    cfg.initial_aim_offset_deg = [0.8 * cfg.camera.hfov_deg / 2, -0.7 * cfg.camera.vfov_deg / 2]
+    return cfg
+
+
 SCENARIOS = {
+    "still": still,
+    "still_corner": still_corner,
     "still_high": still_high,
     "still_low": lambda: still_high(high=False),
     "still_high_50": lambda: still_high(angle_deg=50.0),

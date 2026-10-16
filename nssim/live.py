@@ -372,7 +372,7 @@ class LiveSession:
         if on:
             self._free_view = (w.get_camera_pose(), w.fovy)
             cam = self.runner.config.camera
-            w.set_camera_parameters(w.near, w.far, 2 * math.atan(cam.height / 2 / cam.fy))
+            w.set_camera_parameters(w.near, w.far, math.radians(cam.vfov_deg))
         else:
             pose, fovy = self._free_view
             w.set_camera_parameters(w.near, w.far, fovy)

@@ -321,10 +321,16 @@ compensation and the filter's dt are what they would be on the robot.
   LEDs (cyan-white for blue, orange-red for red). The sticker glyphs (TR's 3, hero 1 and sentry
   icon) are sized and placed as on DJI's reference stickers (RoboMaster 2026 rules, Appendix II;
   `STICKER_GLYPHS` in `nssim/sim/scene.py`).
-- **Camera.** The Triton2 TRT016S-CC (1440x1080, BayerRG8) with the 6 mm lens's nominal
-  intrinsics (fx = fy = 1739 px) until the real lens is calibrated. Lens blur and glare around
-  the light bars are applied before the Bayer mosaic (`nssim/camera/optics.py`), and
-  Northstar-CV debayers the frame itself, as on the robot.
+- **Camera.** The Triton2 TRT016S-CC (1440x1080, BayerRG8) as calibrated with mrcal:
+  `nssim/camera/calibration/camera-0.cameramodel` (LENSMODEL_OPENCV8: fx 1826, fy 1837 px, and its
+  lens distortion, ~40 px at the corners). SAPIEN renders pinhole images, so the scene is rendered
+  2x finer and a little wider, resampled through the lens model, and averaged per pixel; ground
+  truth is projected through the same model, and Northstar-CV gets all eight distortion terms in
+  the stream's hello. `--camera FILE` takes another `.cameramodel` (OpenCV or pinhole lens models),
+  `--camera ideal` the uncalibrated 6 mm lens (fx = fy = 1739 px, no distortion, one sample per
+  pixel) the earlier tests ran with. Lens blur and glare around the light bars are applied before
+  the Bayer mosaic (`nssim/camera/optics.py`), and Northstar-CV debayers the frame itself, as on the
+  robot.
 - **Our robot.** Turret geometry is read from Northstar-CV's `src/constants.hpp`.
 - **Enemies.** Four plates 90 degrees apart, high pair at +z_offset (the particle filter's
   model), 15 degree tilt, scripted translation/strafe/spin. Their size is `TargetSpec` in

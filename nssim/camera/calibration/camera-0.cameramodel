@@ -1,0 +1,66 @@
+# generated on 2026-10-15 23:17:36 with   /usr/bin/mrcal-calibrate-cameras --focal 1740 --object-spacing 0.016002 --object-width-n 10 --object-height-n 10 --lensmodel LENSMODEL_OPENCV8 --explore 'frames/*.png'
+# RMS reprojection error: 0.2 pixels
+# Worst residual (by measurement): 1.0 pixels
+# Noutliers: 654 out of 93200 total points: 0.7% of the data
+# calobject_warp = [-4.15425589e-05 -3.26107793e-05]
+{
+    'lensmodel':  'LENSMODEL_OPENCV8',
+
+    # intrinsics are fx,fy,cx,cy,distortion0,distortion1,....
+    'intrinsics': [ 1826.431037, 1837.302283, 721.3694909, 565.8825265, -0.1784061184, 0.1731957496, 0.001061342862, -0.0001531787492, -0.22288722, 0.009458848504, -0.008223980589, 0.008492679878,],
+
+    'valid_intrinsics_region': [
+    [ 198, 51 ],
+    [ 149, 103 ],
+    [ 149, 154 ],
+    [ 99, 206 ],
+    [ 50, 154 ],
+    [ 50, 565 ],
+    [ 0, 617 ],
+    [ 0, 668 ],
+    [ 50, 719 ],
+    [ 50, 822 ],
+    [ 99, 873 ],
+    [ 99, 925 ],
+    [ 149, 976 ],
+    [ 248, 976 ],
+    [ 298, 1028 ],
+    [ 744, 1028 ],
+    [ 794, 976 ],
+    [ 844, 1028 ],
+    [ 1340, 1028 ],
+    [ 1389, 976 ],
+    [ 1389, 873 ],
+    [ 1439, 822 ],
+    [ 1389, 771 ],
+    [ 1439, 719 ],
+    [ 1439, 617 ],
+    [ 1340, 514 ],
+    [ 1389, 462 ],
+    [ 1389, 154 ],
+    [ 1340, 103 ],
+    [ 1290, 103 ],
+    [ 1241, 51 ],
+    [ 1191, 51 ],
+    [ 1141, 103 ],
+    [ 1092, 51 ],
+    [ 844, 51 ],
+    [ 794, 103 ],
+    [ 744, 103 ],
+    [ 695, 51 ],
+    [ 496, 51 ],
+    [ 397, 154 ],
+    [ 347, 103 ],
+    [ 298, 103 ],
+    [ 248, 51 ],
+    [ 198, 51 ],
+],
+
+    # extrinsics are rt_fromref
+    'extrinsics': [ 0, 0, 0, 0, 0, 0,],
+
+    'imagersize': [ 1440, 1080,],
+
+    'icam_intrinsics': 0,
+
+}

@@ -175,6 +175,8 @@ def _yaw_quat(yaw: float) -> list[float]:
 
 
 RENDER_DEVICE_ENV = "NSSIM_RENDER_DEVICE"
+# Resampling the (supersampled) pinhole render through the lens.
+LENS_INTERPOLATION = getattr(cv2, os.environ.get("NSSIM_LENS_INTERP", "INTER_LINEAR"))
 
 
 def render_system() -> sapien.render.RenderSystem:
@@ -206,8 +208,11 @@ class ArenaScene:
         self._load_field()
         self.targets: dict[str, _TargetVisual] = {}
 
-        self.camera = self.scene.add_camera("cv_camera", camera.width, camera.height, 0.6, 0.01, 60.0)
-        self.camera.set_perspective_parameters(0.01, 60.0, camera.fx, camera.fy, camera.cx, camera.cy, 0.0)
+        # A pinhole render big enough to cover the sensor through the lens, then resampled to it.
+        width, height, fx, fy, cx, cy = camera.render_pinhole()
+        self.camera = self.scene.add_camera("cv_camera", width, height, 0.6, 0.01, 60.0)
+        self.camera.set_perspective_parameters(0.01, 60.0, fx, fy, cx, cy, 0.0)
+        self._lens_maps = camera.distortion_maps()
 
     def _setup_lights(self) -> None:
         a = self.appearance.ambient
@@ -250,4 +255,10 @@ class ArenaScene:
                 f"Set {RENDER_DEVICE_ENV}=cuda to use an NVIDIA GPU, if this machine has one."
             ) from e
         # uint8 RGBA (see set_picture_format); cvtColor drops alpha ~10x faster than a numpy copy.
-        return cv2.cvtColor(self.camera.get_picture("Color"), cv2.COLOR_RGBA2RGB)
+        rgb = cv2.cvtColor(self.camera.get_picture("Color"), cv2.COLOR_RGBA2RGB)
+        if self._lens_maps is not None:
+            rgb = cv2.remap(rgb, *self._lens_maps, LENS_INTERPOLATION, borderMode=cv2.BORDER_REPLICATE)
+        cam = self.camera_model
+        if cam.supersample > 1:  # each pixel collects the light over its area
+            rgb = cv2.resize(rgb, (cam.width, cam.height), interpolation=cv2.INTER_AREA)
+        return rgb
