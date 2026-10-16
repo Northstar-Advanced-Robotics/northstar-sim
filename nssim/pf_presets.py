@@ -66,11 +66,11 @@ PRESETS["next3"] = {
     "PF_MEMORY_FRESH": "1",
     "PF_LOCK_FLOOR": "0.3",
     "LIGHT_ENDS_SUBPIXEL": "1",
-    # Fitted to the calibrated camera (nssim/camera/calibration, rendered 2x and averaged per pixel)
-    # from its detected against its true bar ends; 0.67 and 19.8 fit the old ideal camera
+    # Fitted to the calibrated camera (nssim/camera/calibration, resampled through its lens) from
+    # its detected against its true bar ends; 0.67 and 19.8 fit the old ideal camera
     # (--camera ideal), and "final"'s 0.68 and 17.2 its whole-pixel ends.
-    "LIGHT_END_SHRINK_PX": "0.68",
-    "LIGHT_END_SHRINK_K": "22.4",
+    "LIGHT_END_SHRINK_PX": "0.82",
+    "LIGHT_END_SHRINK_K": "26.4",
     "AIM_SELECT_FACING": "1",
 }
 # "next3" with each plate's yaw trusted less on a slowly turning robot (4x the variance when still,

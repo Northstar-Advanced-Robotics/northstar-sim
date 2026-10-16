@@ -2,11 +2,12 @@
 
 By default it is the calibrated camera (calibration/camera-0.cameramodel, from mrcal): its focal
 lengths, principal point and lens distortion. SAPIEN only renders pinhole images, so the scene is
-rendered as a slightly larger pinhole image, `supersample` times finer, resampled through the lens
-model onto a grid as fine (distortion_maps), and each sensor pixel takes the mean of its block, as a
-pixel collects light over its area. (Resampling at the sensor's own resolution reshapes far plates'
-two-pixel-wide light bars, which moved their range by 1-3 cm.) Ground truth is projected through the
-same model (project_optical).
+rendered as a slightly larger pinhole image and resampled (bilinear) through the lens model
+(distortion_maps); ground truth is projected through the same model (project_optical). With
+`supersample` > 1 it renders that much finer and each sensor pixel takes the mean of its block (as
+a pixel collects light over its area), at ~4x the render time for 2. How the image is sampled moves
+far plates' range by 1-3 cm (their light bars are ~2 px wide): Northstar-CV's bar-end correction
+(LIGHT_END_SHRINK_*) has to be fitted to it.
 """
 
 from __future__ import annotations
@@ -55,7 +56,7 @@ class CameraModel:
             raise ValueError(f"{path}: {lens} wants {_OPENCV_MODELS[lens]} distortion coefficients, has {len(dist)}")
         width, height = (int(v) for v in model["imagersize"])
         return CameraModel(width=width, height=height, dist=dist or [0.0] * 5, calibrated=[fx, fy, cx, cy],
-                           source=str(path), supersample=2)
+                           source=str(path))
 
     @property
     def fx(self) -> float:
